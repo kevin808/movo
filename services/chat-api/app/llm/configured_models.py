@@ -18,6 +18,7 @@ from app.llm.capabilities import infer_structured_output_mode
 from app.llm.instrumented_client import InstrumentedLLMClient
 from app.llm.providers.azure_openai import AzureOpenAIClient
 from app.llm.providers.default_openai import DefaultOpenAIClient
+from app.llm.providers.responses_openai import ResponsesOpenAIClient
 from app.llm.model_group_config import active_group_ids, load_model_group
 
 PROVIDER_COLLECTION = "admin_model_providers"
@@ -230,6 +231,7 @@ def _to_runtime_config(
         "model_name": str(instance.get("model_name") or "").strip(),
         "base_url": str(connection.get("base_url") or provider.get("default_base_url") or "").strip(),
         "api_version": str(connection.get("api_version") or "").strip(),
+        "chat_api_protocol": instance.get("chat_api_protocol") or "chat_completions",
         "api_key": api_key,
         "status": str(instance.get("status") or ""),
         "capabilities": _normalize_capabilities(instance.get("capabilities")),
@@ -309,7 +311,8 @@ def build_llm_client_from_config(
             streaming=streaming,
         )
     else:
-        client = DefaultOpenAIClient(
+        client_class = ResponsesOpenAIClient if config.get("chat_api_protocol") == "responses" else DefaultOpenAIClient
+        client = client_class(
             api_key=api_key,
             base_url=str(config.get("base_url") or "").rstrip("/"),
             model=model_name,

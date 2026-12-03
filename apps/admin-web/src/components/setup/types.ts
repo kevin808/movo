@@ -1,3 +1,4 @@
+import type { ChatApiProtocol } from '@/api/models';
 import type { SetupSearchProviderId } from '@/api/setup';
 
 export interface SetupAccountForm {
@@ -20,6 +21,7 @@ export interface SetupModelForm {
   modelName: string;
   baseUrl: string;
   apiVersion: string;
+  chatApiProtocol: ChatApiProtocol;
   apiKey: string;
   capability: 'chat' | 'embedding' | 'rerank' | 'vision' | 'image';
 }

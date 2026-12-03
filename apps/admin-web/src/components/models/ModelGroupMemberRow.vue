@@ -2,10 +2,11 @@
 import { computed, ref, watch } from 'vue';
 import { useMessage } from 'naive-ui';
 import { t } from '@/composables/i18n';
-import { createModelInstance, deleteModelInstance, updateModelInstance, type ImageModelSettings, type ImageRuntimeKind, type ModelGroupItem, type ModelInstanceItem, type ModelInstancePayload, type ModelProviderItem, type ModelStatus, type ModelPricing } from '@/api/models';
+import { createModelInstance, deleteModelInstance, updateModelInstance, type ChatApiProtocol, type ImageModelSettings, type ImageRuntimeKind, type ModelGroupItem, type ModelInstanceItem, type ModelInstancePayload, type ModelProviderItem, type ModelStatus, type ModelPricing } from '@/api/models';
 import adminProductUiExtension from '@movo-admin-product-extension';
 import ImageModelRuntimeFields from './ImageModelRuntimeFields.vue';
 import ModelPricingFields from './ModelPricingFields.vue';
+import ModelApiProtocolField from './ModelApiProtocolField.vue';
 import ModelContextCapacityField from './ModelContextCapacityField.vue';
 import ModelAccessExtensionPanel from './ModelAccessExtensionPanel.vue';
 import { capabilityLabel } from './capabilityLabels';
@@ -27,6 +28,11 @@ const saving = ref(false);
 const accessLoading = ref(false);
 const access = ref<unknown>(extension?.createValue(true));
 const form = ref({ displayName: '', modelName: '', capabilities: ['chat'] as string[], status: 'active' as ModelStatus, runtimeKind: '' as ImageRuntimeKind | '', imageSettings: {} as ImageModelSettings, pricing: null as ModelPricing | null });
+const chatApiProtocol = ref<ChatApiProtocol>('chat_completions');
+const showChatApiProtocol = computed(() =>
+  props.provider?.providerType === 'openai_compatible'
+  && form.value.capabilities.some((item) => ['chat', 'text', 'vision'].includes(item)),
+);
 const imageModel = computed(() => form.value.capabilities.includes('image_generation'));
 const selectable = computed(() => form.value.capabilities.some((item) => ['chat', 'text', 'image_generation'].includes(item)));
 const capabilityOptions = computed(() => ['chat', 'vision', 'embedding', 'rerank', 'image_generation'].map((value) => ({ label: capabilityLabel(value), value })));
@@ -35,6 +41,7 @@ const runtimeDefault = computed<ImageRuntimeKind>(() => props.provider?.provider
 watch(() => props.model?.id, async () => {
   const model = props.model;
   contextCapacity.value = model?.maxContextTokens || 0;
+  chatApiProtocol.value = model?.chatApiProtocol ?? 'chat_completions';
   form.value = model
     ? { displayName: model.displayName, modelName: model.modelName, capabilities: [...model.capabilities], status: model.status, runtimeKind: model.runtimeKind || runtimeDefault.value, imageSettings: { ...model.imageSettings }, pricing: model.pricing ? { ...model.pricing } : null }
     : { displayName: '', modelName: '', capabilities: ['chat'], status: 'active', runtimeKind: runtimeDefault.value, imageSettings: {}, pricing: null };
@@ -70,6 +77,7 @@ async function save() {
       displayName: form.value.displayName.trim() || form.value.modelName.trim(), modelName: form.value.modelName.trim(),
       baseUrl: props.group.baseUrl, apiVersion: props.group.apiVersion, apiKey: '',
       capabilities: [...form.value.capabilities],
+      chatApiProtocol: showChatApiProtocol.value ? chatApiProtocol.value : undefined,
       runtimeKind: imageModel.value ? form.value.runtimeKind : '', imageSettings: imageModel.value ? { ...form.value.imageSettings } : {},
       maxContextTokens: contextCapacity.value || 0, status: form.value.status,
       isDefault: props.model?.isDefault || false, priority: props.model?.priority || 100,
@@ -113,6 +121,7 @@ async function remove() {
           <n-form-item :label="t('legacy.capabilities')"><n-select v-model:value="form.capabilities" multiple :options="capabilityOptions" /></n-form-item>
           <n-form-item :label="t('legacy.status')"><n-select v-model:value="form.status" :options="[{ label: t('modelGroup.active'), value: 'active' }, { label: t('modelGroup.disabled'), value: 'disabled' }]" /></n-form-item>
         </div>
+        <ModelApiProtocolField v-if="showChatApiProtocol" v-model="chatApiProtocol" />
         <ModelContextCapacityField v-model="contextCapacity" />
         <ModelPricingFields v-model="form.pricing" />
         <n-collapse v-if="imageModel"><n-collapse-item :title="t('modelGroup.imageSettings')" name="image"><ImageModelRuntimeFields v-model:runtimeKind="form.runtimeKind" v-model:imageSettings="form.imageSettings" :provider-type="provider?.providerType || ''" /></n-collapse-item></n-collapse>

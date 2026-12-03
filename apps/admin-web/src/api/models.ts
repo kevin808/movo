@@ -3,6 +3,7 @@ import { expireAdminSession } from './adminSessionExpiry';
 import { useAuthStore } from '@/stores/auth';
 import { t, useLocale } from '@/composables/i18n';
 
+export type ChatApiProtocol = 'chat_completions' | 'responses';
 export type ModelStatus = 'active' | 'disabled';
 export type HealthStatus = 'unknown' | 'healthy' | 'failed';
 export type ImageRuntimeKind = 'openai_images' | 'azure_openai_images' | 'dashscope_image' | 'custom_images';
@@ -52,6 +53,7 @@ export interface ModelInstanceItem {
   modelName: string;
   baseUrl: string;
   apiVersion: string;
+  chatApiProtocol?: ChatApiProtocol | null;
   apiKeyMasked: string;
   apiSecretMasked: string;
   capabilities: string[];
@@ -75,6 +77,7 @@ export interface ModelInstancePayload {
   modelName: string;
   baseUrl: string;
   apiVersion: string;
+  chatApiProtocol?: ChatApiProtocol;
   apiKey: string;
   apiSecret?: string;
   capabilities: string[];

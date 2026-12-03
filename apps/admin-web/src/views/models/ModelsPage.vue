@@ -214,6 +214,9 @@
               <n-select v-model:value="form.capabilities" multiple :options="capabilityOptions" />
             </n-form-item>
           </n-grid-item>
+          <n-grid-item v-if="showChatApiProtocol">
+            <ModelApiProtocolField v-model="form.chatApiProtocol" />
+          </n-grid-item>
           <n-grid-item v-if="form.groupId" :span="2">
             <n-alert type="info" :bordered="false">{{ t('modelGroup.sharedConnection', { name: groups.find((item) => item.id === form.groupId)?.name || '' }) }}</n-alert>
           </n-grid-item>
@@ -303,6 +306,7 @@
 
 <script setup lang="ts">
 import { computed, nextTick, onMounted, ref, watch } from 'vue';
+import ModelApiProtocolField from '@/components/models/ModelApiProtocolField.vue';
 import ModelContextCapacityField from '@/components/models/ModelContextCapacityField.vue';
 import { useRouter } from 'vue-router';
 import axios from 'axios';
@@ -344,6 +348,7 @@ import { useVisionCapabilitySuggestion } from '@/composables/useVisionCapability
 
 
 interface ModelForm extends ModelInstancePayload {
+  chatApiProtocol: NonNullable<ModelInstancePayload['chatApiProtocol']>;
   id: string;
   apiKeyMasked: string;
   runtimeKind: ImageRuntimeKind | '';
@@ -391,6 +396,7 @@ const defaultForm = (): ModelForm => ({
   maxContextTokens: 0,
   baseUrl: '',
   apiVersion: '',
+  chatApiProtocol: 'chat_completions',
   apiKey: '',
   apiKeyMasked: '',
   capabilities: ['chat'],
@@ -430,6 +436,10 @@ const providerOptions = computed(() =>
 const providerMap = computed(() => new Map(providers.value.map((item) => [item.id, item])));
 const currentProvider = computed(() => providerMap.value.get(form.value.providerId));
 const isAzureProvider = computed(() => currentProvider.value?.providerType === 'azure_openai');
+const showChatApiProtocol = computed(() =>
+  currentProvider.value?.providerType === 'openai_compatible'
+  && form.value.capabilities.some((item) => ['chat', 'text', 'vision'].includes(item)),
+);
 const hasImageCapability = computed(() => form.value.capabilities.includes('image_generation'));
 const modelTestKind = computed(() => resolveModelTestKind(form.value.capabilities));
 const isUserSelectableModel = computed(() => form.value.capabilities.some((item) => ['chat', 'text', 'image_generation'].includes(item)));
@@ -597,6 +607,7 @@ function openEdit(row: ModelInstanceItem) {
     maxContextTokens: row.maxContextTokens || 0,
     baseUrl: row.baseUrl,
     apiVersion: row.apiVersion || '',
+    chatApiProtocol: row.chatApiProtocol ?? 'chat_completions',
     apiKey: '',
     apiKeyMasked: row.apiKeyMasked,
     capabilities: [...row.capabilities],
@@ -653,6 +664,7 @@ async function saveModel() {
       modelName: form.value.modelName.trim(),
       baseUrl: form.value.baseUrl.trim(),
       apiVersion: form.value.apiVersion.trim(),
+      chatApiProtocol: showChatApiProtocol.value ? form.value.chatApiProtocol : undefined,
       apiKey: form.value.apiKey.trim(),
       capabilities: form.value.capabilities.length ? form.value.capabilities : ['chat'],
       runtimeKind: hasImageCapability.value ? form.value.runtimeKind || recommendedImageRuntime(currentProvider.value) : '',

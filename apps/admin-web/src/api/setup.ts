@@ -1,4 +1,5 @@
 import { apiClient } from './client';
+import type { ChatApiProtocol } from './models';
 import type { SearchProviderId } from '@/components/search-provider/providerGuides';
 
 export interface SetupStatus {
@@ -56,6 +57,7 @@ export interface SetupModelPayload {
   modelName: string;
   baseUrl: string;
   apiVersion: string;
+  chatApiProtocol?: ChatApiProtocol;
   apiKey: string;
   capability: 'chat' | 'embedding' | 'rerank' | 'vision' | 'image';
 }

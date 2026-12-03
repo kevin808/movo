@@ -19,6 +19,7 @@ from app.api.deps import get_current_admin_user
 from app.api.error_locale import localize_detail
 from app.api.time_utils import utc_iso
 from app.repositories.model_repository import (
+    ChatApiProtocol,
     create_instance,
     delete_instance,
     decrypt_secret,
@@ -109,6 +110,10 @@ def _format_instance(doc: dict[str, Any], provider_map: dict[str, dict[str, Any]
         "modelName": doc.get("model_name", ""),
         "baseUrl": group.get("base_url") or doc.get("base_url", "") or provider.get("default_base_url", ""),
         "apiVersion": group.get("api_version") or doc.get("api_version", ""),
+        "chatApiProtocol": (
+            None if provider.get("provider_type") == "azure_openai"
+            else doc.get("chat_api_protocol") or "chat_completions"
+        ),
         "apiKeyMasked": group.get("api_key_masked") or doc.get("api_key_masked", ""),
         "apiSecretMasked": doc.get("api_secret_masked", ""),
         "capabilities": capabilities,
@@ -136,6 +141,7 @@ class ModelInstancePayload(BaseModel):
     modelName: str = Field(min_length=1, max_length=120)
     baseUrl: str = Field(default="", max_length=300)
     apiVersion: str = Field(default="", max_length=40)
+    chatApiProtocol: ChatApiProtocol | None = None
     apiKey: str = Field(default="", max_length=600)
     apiSecret: str = Field(default="", max_length=600)
     capabilities: list[str] = Field(default_factory=lambda: ["chat"])
@@ -252,6 +258,9 @@ async def post_model_instance(
                 "model_name": payload.modelName,
                 "base_url": "" if group else payload.baseUrl,
                 "api_version": "" if group else payload.apiVersion,
+                "chat_api_protocol": (
+                    "chat_completions" if provider.get("provider_type") == "azure_openai" else payload.chatApiProtocol
+                ),
                 "api_key": "" if group else payload.apiKey,
                 "api_secret": payload.apiSecret,
                 "capabilities": capabilities,
@@ -328,6 +337,9 @@ async def put_model_instance(
                 "model_name": payload.modelName,
                 "base_url": "" if group else payload.baseUrl,
                 "api_version": "" if group else payload.apiVersion,
+                "chat_api_protocol": (
+                    "chat_completions" if provider.get("provider_type") == "azure_openai" else payload.chatApiProtocol
+                ),
                 "api_key": "" if group else payload.apiKey,
                 "api_secret": payload.apiSecret,
                 "capabilities": capabilities,

@@ -8,6 +8,7 @@ export const modelMessages: Record<string, LabelMap> = {
   'modelVision.later': { 'zh-CN': '暂不启用', 'en-US': 'Not now' },
   'modelVision.enabled': { 'zh-CN': '已启用视觉能力', 'en-US': 'Vision capability enabled' },
   'modelVision.enableFailed': { 'zh-CN': '启用视觉能力失败', 'en-US': 'Failed to enable Vision' },
+  'model.chatApiProtocol': { 'zh-CN': '模型协议', 'en-US': 'Model API protocol' },
   'model.capability.chat': { 'zh-CN': '对话', 'en-US': 'Chat' },
   'model.capability.vision': { 'zh-CN': '视觉', 'en-US': 'Vision' },
   'model.capability.embedding': { 'zh-CN': '向量', 'en-US': 'Embedding' },

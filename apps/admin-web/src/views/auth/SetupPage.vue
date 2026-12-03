@@ -154,6 +154,7 @@ const modelForm = reactive<SetupModelForm>({
   modelName: '',
   baseUrl: '',
   apiVersion: '',
+  chatApiProtocol: 'chat_completions',
   apiKey: '',
   capability: 'chat',
 });
@@ -163,7 +164,8 @@ function optionalModel(capability: SetupOptionalModelForm['capability']): SetupO
     capability,
     enabled: false,
     model: {
-      providerId: '', displayName: '', modelName: '', baseUrl: '', apiVersion: '', apiKey: '', capability,
+      providerId: '', displayName: '', modelName: '', baseUrl: '', apiVersion: '',
+      chatApiProtocol: 'chat_completions', apiKey: '', capability,
     },
   };
 }

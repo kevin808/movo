@@ -7,6 +7,14 @@ from openai.lib._pydantic import to_strict_json_schema
 from pydantic import BaseModel
 
 from app.llm.base import BaseLLMClient
+from app.llm.providers.responses_protocol import (
+    convert_messages,
+    convert_tools,
+    extract_response_tool_calls,
+    extract_usage,
+    parse_tool_arguments,
+    stream_output_chunk,
+)
 from app.llm.types import LLMResponse, Message, Role
 
 logger = logging.getLogger(__name__)
@@ -50,117 +58,6 @@ class AzureOpenAIClient(BaseLLMClient):
         meta = self._last_invocation_meta
         self._last_invocation_meta = None
         return meta
-
-    @staticmethod
-    def _parse_tool_arguments(raw: Any) -> Any:
-        if isinstance(raw, (dict, list)):
-            return raw
-        text = str(raw or "").strip()
-        if not text:
-            return {}
-        try:
-            return json.loads(text)
-        except Exception:
-            return {"_raw": text}
-
-    @staticmethod
-    def _convert_content(content: Any) -> Any:
-        if not isinstance(content, list):
-            return content
-        result: List[Dict[str, Any]] = []
-        for part in content:
-            if not isinstance(part, dict):
-                result.append({"type": "input_text", "text": str(part or "")})
-                continue
-            part_type = str(part.get("type") or "").strip()
-            if part_type in {"text", "input_text"}:
-                result.append({"type": "input_text", "text": str(part.get("text") or "")})
-                continue
-            if part_type in {"image_url", "input_image"}:
-                image_url = part.get("image_url")
-                if isinstance(image_url, dict):
-                    image_url = image_url.get("url")
-                result.append({"type": "input_image", "image_url": str(image_url or "")})
-                continue
-            result.append(part)
-        return result
-
-    def _convert_tool_calls(self, tool_calls: Any) -> List[Dict[str, Any]]:
-        result: List[Dict[str, Any]] = []
-        for call in list(tool_calls or []):
-            if not isinstance(call, dict):
-                continue
-            function = call.get("function") if isinstance(call.get("function"), dict) else {}
-            name = str(call.get("name") or function.get("name") or "").strip()
-            call_id = str(call.get("id") or call.get("call_id") or "").strip()
-            if not name or not call_id:
-                continue
-            arguments = call.get("arguments")
-            if arguments is None:
-                arguments = function.get("arguments")
-            if arguments is None and "args" in call:
-                arguments = json.dumps(call.get("args") or {}, ensure_ascii=False)
-            if isinstance(arguments, (dict, list)):
-                arguments = json.dumps(arguments, ensure_ascii=False)
-            result.append(
-                {
-                    "type": "function_call",
-                    "call_id": call_id,
-                    "name": name,
-                    "arguments": str(arguments or "{}"),
-                    "status": "completed",
-                }
-            )
-        return result
-
-    def _convert_messages(self, messages: List[Message]) -> tuple[str, List[Dict[str, Any]]]:
-        instructions_parts: List[str] = []
-        result: List[Dict[str, Any]] = []
-        for msg in messages:
-            if isinstance(msg, dict):
-                role = msg.get("role")
-                content = msg.get("content")
-                tool_calls = msg.get("tool_calls")
-                tool_call_id = msg.get("tool_call_id")
-            else:
-                role = msg.role
-                content = msg.content
-                tool_calls = msg.tool_calls
-                tool_call_id = msg.tool_call_id
-            role_value = role.value if isinstance(role, Role) else str(role or "")
-            if role_value == Role.SYSTEM.value:
-                if isinstance(content, list):
-                    text_parts = []
-                    for part in content:
-                        if isinstance(part, dict) and str(part.get("type") or "") in {"text", "input_text"}:
-                            text_parts.append(str(part.get("text") or ""))
-                        elif not isinstance(part, dict):
-                            text_parts.append(str(part or ""))
-                    if text_parts:
-                        instructions_parts.append("\n".join([p for p in text_parts if p]))
-                else:
-                    instructions_parts.append(str(content or ""))
-                continue
-            if role_value == Role.TOOL.value and tool_call_id:
-                result.append(
-                    {
-                        "type": "function_call_output",
-                        "call_id": str(tool_call_id),
-                        "output": str(content or ""),
-                    }
-                )
-                continue
-            result.append(
-                {
-                    "type": "message",
-                    "role": role_value,
-                    "content": self._convert_content(content),
-                }
-            )
-            if tool_calls:
-                result.extend(self._convert_tool_calls(tool_calls))
-        instructions = "\n\n".join([part.strip() for part in instructions_parts if str(part or "").strip()]).strip()
-        return instructions, result
 
     @staticmethod
     def _ensure_json_object_input_marker(input_items: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
@@ -229,33 +126,13 @@ class AzureOpenAIClient(BaseLLMClient):
             result.append(msg_dict)
         return result
 
-    @staticmethod
-    def _convert_tools(tools: Any) -> List[Dict[str, Any]]:
-        converted: List[Dict[str, Any]] = []
-        for tool in list(tools or []):
-            if not isinstance(tool, dict):
-                continue
-            if tool.get("type") == "function" and isinstance(tool.get("function"), dict):
-                fn = dict(tool.get("function") or {})
-                converted.append(
-                    {
-                        "type": "function",
-                        "name": str(fn.get("name") or ""),
-                        "description": str(fn.get("description") or ""),
-                        "parameters": fn.get("parameters") or {"type": "object", "properties": {}},
-                    }
-                )
-                continue
-            converted.append(tool)
-        return converted
-
     def _prepare_kwargs(self, kwargs: Dict[str, Any]) -> Dict[str, Any]:
         prepared = dict(kwargs)
         prepared.pop("stream", None)
         prepared.pop("response_format", None)
         tools = prepared.get("tools")
         if tools is not None:
-            prepared["tools"] = self._convert_tools(tools)
+            prepared["tools"] = convert_tools(tools)
         return prepared
 
     @staticmethod
@@ -342,20 +219,6 @@ class AzureOpenAIClient(BaseLLMClient):
             if stack:
                 return cleaned[start:] + "".join(reversed(stack))
         return cleaned
-
-    @staticmethod
-    def _extract_usage(response: Any) -> Dict[str, int] | None:
-        usage = getattr(response, "usage", None)
-        if not usage:
-            return None
-        prompt_tokens = int(getattr(usage, "input_tokens", 0) or 0)
-        completion_tokens = int(getattr(usage, "output_tokens", 0) or 0)
-        total_tokens = int(getattr(usage, "total_tokens", prompt_tokens + completion_tokens) or 0)
-        return {
-            "prompt_tokens": prompt_tokens,
-            "completion_tokens": completion_tokens,
-            "total_tokens": total_tokens,
-        }
 
     @staticmethod
     def _content_stats(content: Any) -> Dict[str, int]:
@@ -468,28 +331,6 @@ class AzureOpenAIClient(BaseLLMClient):
         return summary
 
     @staticmethod
-    def _extract_response_tool_calls(response: Any) -> List[Dict[str, Any]] | None:
-        output = list(getattr(response, "output", None) or [])
-        tool_calls: List[Dict[str, Any]] = []
-        for item in output:
-            if str(getattr(item, "type", "") or "") != "function_call":
-                continue
-            tool_calls.append(
-                {
-                    "id": str(getattr(item, "call_id", "") or getattr(item, "id", "") or ""),
-                    "call_id": str(getattr(item, "call_id", "") or ""),
-                    "type": "function",
-                    "name": str(getattr(item, "name", "") or ""),
-                    "args": AzureOpenAIClient._parse_tool_arguments(getattr(item, "arguments", "")),
-                    "function": {
-                        "name": str(getattr(item, "name", "") or ""),
-                        "arguments": str(getattr(item, "arguments", "") or "{}"),
-                    },
-                }
-            )
-        return tool_calls or None
-
-    @staticmethod
     def _exception_details(exc: Exception) -> Dict[str, Any]:
         details: Dict[str, Any] = {
             "error_type": type(exc).__name__,
@@ -562,7 +403,7 @@ class AzureOpenAIClient(BaseLLMClient):
 
     async def ainvoke(self, messages: List[Message], **kwargs) -> LLMResponse:
         self._last_invocation_meta = None
-        instructions, input_items = self._convert_messages(messages)
+        instructions, input_items = convert_messages(messages)
         response_format = kwargs.get("response_format")
         prepared = self._prepare_kwargs(kwargs)
         request_summary = self._request_summary(
@@ -581,9 +422,9 @@ class AzureOpenAIClient(BaseLLMClient):
             msg = Message(
                 role=Role.ASSISTANT,
                 content=str(getattr(response, "output_text", "") or ""),
-                tool_calls=self._extract_response_tool_calls(response),
+                tool_calls=extract_response_tool_calls(response),
             )
-            usage = self._extract_usage(response)
+            usage = extract_usage(response)
             self._set_last_invocation_meta(
                 usage=usage,
                 response_payload=response.model_dump(),
@@ -613,7 +454,7 @@ class AzureOpenAIClient(BaseLLMClient):
                         "id": tc.id,
                         "type": tc.type,
                         "name": tc.function.name,
-                        "args": self._parse_tool_arguments(tc.function.arguments),
+                        "args": parse_tool_arguments(tc.function.arguments),
                         "function": {
                             "name": tc.function.name,
                             "arguments": tc.function.arguments,
@@ -641,7 +482,7 @@ class AzureOpenAIClient(BaseLLMClient):
 
     async def astream(self, messages: List[Message], **kwargs) -> AsyncGenerator[LLMResponse, None]:
         self._last_invocation_meta = None
-        instructions, input_items = self._convert_messages(messages)
+        instructions, input_items = convert_messages(messages)
         response_format = kwargs.get("response_format")
         prepared = self._prepare_kwargs(kwargs)
         request_summary = self._request_summary(
@@ -664,29 +505,10 @@ class AzureOpenAIClient(BaseLLMClient):
                 final_payload = event.model_dump()
                 event_type = str(getattr(event, "type", "") or "")
                 if event_type == "response.completed":
-                    usage = self._extract_usage(getattr(event, "response", None) or event)
-                if event_type == "response.output_item.done":
-                    item = getattr(event, "item", None)
-                    if str(getattr(item, "type", "") or "") == "function_call":
-                        yield LLMResponse(
-                            message=Message(role=Role.ASSISTANT, content="", tool_calls=[{
-                                "index": int(getattr(event, "output_index", 0) or 0),
-                                "id": str(getattr(item, "call_id", "") or getattr(item, "id", "") or ""),
-                                "name": str(getattr(item, "name", "") or ""),
-                                "arguments": str(getattr(item, "arguments", "") or "{}"),
-                            }]),
-                            raw_response=event.model_dump(),
-                        )
-                    continue
-                if event_type != "response.output_text.delta":
-                    continue
-                delta = str(getattr(event, "delta", "") or "")
-                if not delta:
-                    continue
-                yield LLMResponse(
-                    message=Message(role=Role.ASSISTANT, content=delta),
-                    raw_response=event.model_dump(),
-                )
+                    usage = extract_usage(getattr(event, "response", None) or event)
+                chunk = stream_output_chunk(event)
+                if chunk is not None:
+                    yield chunk
             self._set_last_invocation_meta(usage=usage, response_payload=final_payload)
             return
         except Exception as exc:
@@ -748,7 +570,7 @@ class AzureOpenAIClient(BaseLLMClient):
         prepared = self._prepare_kwargs(kwargs)
         prepared.pop("text", None)
         strict_schema = to_strict_json_schema(schema)
-        instructions, input_items = self._convert_messages(messages)
+        instructions, input_items = convert_messages(messages)
         strict_supported = self._is_strict_schema_supported(strict_schema)
         if strict_supported:
             response = await self.client.responses.parse(
@@ -767,7 +589,7 @@ class AzureOpenAIClient(BaseLLMClient):
             )
             parsed = getattr(response, "output_parsed", None)
             self._set_last_invocation_meta(
-                usage=self._extract_usage(response),
+                usage=extract_usage(response),
                 response_payload=response.model_dump(),
             )
             if isinstance(parsed, schema):
@@ -793,7 +615,7 @@ class AzureOpenAIClient(BaseLLMClient):
                 ),
             )
         ] + list(messages or [])
-        fallback_instructions, fallback_input = self._convert_messages(fallback_messages)
+        fallback_instructions, fallback_input = convert_messages(fallback_messages)
         fallback_input = self._ensure_json_object_input_marker(fallback_input)
         try:
             response = await self.client.responses.create(
@@ -804,7 +626,7 @@ class AzureOpenAIClient(BaseLLMClient):
                 **prepared,
             )
             self._set_last_invocation_meta(
-                usage=self._extract_usage(response),
+                usage=extract_usage(response),
                 response_payload=response.model_dump(),
             )
             return schema.model_validate_json(self._extract_json_text(str(getattr(response, "output_text", "") or "")))

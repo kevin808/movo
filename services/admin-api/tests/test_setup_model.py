@@ -19,6 +19,7 @@ class SetupModelValidationTests(IsolatedAsyncioTestCase):
                 "providerId": str(provider["_id"]),
                 "displayName": "Default model",
                 "modelName": "example-chat",
+                "chatApiProtocol": "responses",
                 "baseUrl": "",
                 "apiKey": "secret",
             },
@@ -27,6 +28,7 @@ class SetupModelValidationTests(IsolatedAsyncioTestCase):
         self.assertEqual(result["base_url"], "https://api.example.com/v1")
         self.assertFalse(result["is_default"])
         self.assertEqual(result["capabilities"], ["chat"])
+        self.assertEqual(result["chat_api_protocol"], "responses")
 
     def test_requires_azure_api_version(self) -> None:
         provider = {

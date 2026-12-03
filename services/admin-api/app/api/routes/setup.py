@@ -28,6 +28,7 @@ from app.repositories.directory_repository import (
     ensure_root_department,
 )
 from app.repositories.org_user_repository import ensure_bootstrap_account, ensure_group_exists
+from app.repositories.model_repository import ChatApiProtocol
 from app.repositories.model_repository import ensure_indexes as ensure_model_indexes
 from app.repositories.setup_repository import (
     acquire_setup_lock,
@@ -87,6 +88,7 @@ class SetupModelRequest(BaseModel):
     modelName: str = Field(min_length=1, max_length=120)
     baseUrl: str = Field(min_length=1, max_length=300)
     apiVersion: str = Field(default="", max_length=40)
+    chatApiProtocol: ChatApiProtocol = "chat_completions"
     apiKey: str = Field(min_length=1, max_length=600)
     capability: str = Field(default="chat", pattern=r"^(chat|embedding|rerank|vision|image)$")
 

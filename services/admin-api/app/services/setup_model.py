@@ -112,6 +112,9 @@ def _normalize_payload(payload: dict[str, Any], provider: dict[str, Any]) -> dic
         raise SetupModelError("Base URL must start with http:// or https://.")
     if provider_type == "azure_openai" and not api_version:
         raise SetupModelError("API Version is required for Azure OpenAI.")
+    chat_api_protocol = "chat_completions"
+    if provider_type != "azure_openai" and capability in {"chat", "vision"}:
+        chat_api_protocol = payload.get("chatApiProtocol") or chat_api_protocol
     return {
         "provider_id": str(provider.get("_id")),
         "org_id": "",
@@ -119,6 +122,7 @@ def _normalize_payload(payload: dict[str, Any], provider: dict[str, Any]) -> dic
         "model_name": model_name,
         "base_url": base_url,
         "api_version": api_version,
+        "chat_api_protocol": chat_api_protocol,
         "api_key": api_key,
         "api_secret": "",
         "capabilities": [capability],

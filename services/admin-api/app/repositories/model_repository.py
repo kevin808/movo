@@ -5,7 +5,7 @@ import hashlib
 import hmac
 import secrets
 from datetime import datetime, timezone
-from typing import Any
+from typing import Any, Literal
 
 from bson import ObjectId
 from pymongo.errors import OperationFailure
@@ -17,6 +17,8 @@ from app.services.image_model_configuration import normalize_capabilities
 
 PROVIDER_COLLECTION = "admin_model_providers"
 INSTANCE_COLLECTION = "admin_model_instances"
+
+ChatApiProtocol = Literal["chat_completions", "responses"]
 
 DEFAULT_PROVIDERS = [
     {
@@ -147,6 +149,7 @@ async def create_instance(payload: dict[str, Any]) -> str:
         "api_secret_encrypted": encrypt_secret(payload.get("api_secret") or ""),
         "api_secret_masked": mask_secret(payload.get("api_secret") or ""),
         "api_version": str(payload.get("api_version") or "").strip(),
+        "chat_api_protocol": payload.get("chat_api_protocol") or "chat_completions",
         "capabilities": normalize_capabilities(payload.get("capabilities") or ["chat"]),
         "max_context_tokens": int(payload.get("max_context_tokens") or 0),
         "status": payload.get("status") or "active",
@@ -186,6 +189,8 @@ async def update_instance(instance_id: str, payload: dict[str, Any]) -> bool:
         "pricing": payload.get("pricing"),
         "updated_at": utcnow(),
     }
+    if payload.get("chat_api_protocol") is not None:
+        set_doc["chat_api_protocol"] = payload["chat_api_protocol"]
     if payload.get("settings") is not None:
         set_doc["settings"] = dict(payload.get("settings") or {})
     if payload.get("api_key"):

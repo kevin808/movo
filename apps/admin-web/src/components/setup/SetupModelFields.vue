@@ -31,6 +31,9 @@
           <n-input v-model:value="model.apiVersion" placeholder="2024-10-21" />
         </n-form-item>
       </n-grid-item>
+      <n-grid-item v-if="showChatApiProtocol" :span="2">
+        <ModelApiProtocolField v-model="model.chatApiProtocol" />
+      </n-grid-item>
       <n-grid-item :span="2">
         <n-form-item label="API Key">
           <n-input v-model:value="model.apiKey" type="password" show-password-on="click" autocomplete="off" />
@@ -45,6 +48,7 @@ import { computed, watch } from 'vue';
 import { t } from '@/composables/i18n';
 import type { SetupModelProvider } from '@/api/setup';
 import { providerLabel } from '@/components/models/providerLabels';
+import ModelApiProtocolField from '@/components/models/ModelApiProtocolField.vue';
 import type { SetupModelForm } from './types';
 
 const props = defineProps<{
@@ -56,6 +60,9 @@ const model = defineModel<SetupModelForm>({ required: true });
 const providerOptions = computed(() => props.providers.map((item) => ({ label: providerLabel(item), value: item.id })));
 const selectedProvider = computed(() => props.providers.find((item) => item.id === model.value.providerId));
 const isAzure = computed(() => selectedProvider.value?.providerType === 'azure_openai');
+const showChatApiProtocol = computed(() =>
+  selectedProvider.value?.providerType === 'openai_compatible' && ['chat', 'vision'].includes(model.value.capability),
+);
 const modelPlaceholder = computed(() => {
   if (isAzure.value) return t('legacy.example_gpt_4o_mini_prod');
   if (model.value.capability === 'embedding') return t('additional.e_g_text_embedding_3_small_text_embedding_v3');
